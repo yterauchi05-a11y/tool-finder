@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>道具の収納場所ファインダー</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=Space+Mono:wght@400;700&display=swap');
+
+  :root {
+    --bg: #0f0f0f;
+    --surface: #1a1a1a;
+    --surface2: #242424;
+    --border: #2e2e2e;
+    --accent: #e8ff3c;
+    --accent2: #3cffb4;
+    --text: #f0f0f0;
+    --text-muted: #777;
+    --danger: #ff4c4c;
+    --radius: 12px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans JP', sans-serif;
+    min-height: 100vh;
+    max-width: 480px;
+    margin: 0 auto;
+    overflow-x: hidden;
+  }
+
+  .header {
+    padding: 18px 20px 12px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; background: var(--bg); z-index: 100;
+  }
+  .header-title { font-family: 'Space Mono', monospace; font-size: 13px; color: var(--accent); letter-spacing: 0.1em; }
+  .header-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+  .item-count { background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; padding: 4px 12px; font-size: 12px; color: var(--text-muted); }
+  .item-count span { color: var(--accent); font-weight: 700; }
+
+  .tabs { display: flex; border-bottom: 1px solid var(--border); }
+  .tab {
+    flex: 1; padding: 12px 6px; text-align: center; font-size: 12px;
+    color: var(--text-muted); cursor: pointer;
+    border-bottom: 2px solid transparent; transition: all 0.2s;
+    background: none; border-top: none; border-left: none; border-right: none; outline: none;
+  }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .screen { display: none; }
+  .screen.active { display: block; }
+
+  .cam-box {
+    position: relative; margin: 16px 16px 0;
+    border-radius: var(--radius); overflow: hidden;
+    background: #000; border: 1px solid var(--border);
+    aspect-ratio: 4/3;
+  }
+  .cam-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cam-box .preview-img { width: 100%; height: 100%; object-fit: contain; background: #111; display: none; position: absolute; top:0; left:0; }
+  .cam-placeholder {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; color: var(--text-muted);
+  }
+  .cam-placeholder svg { opacity: 0.25; }
+  .cam-placeholder p { font-size: 12px; text-align: center; line-height: 1.6; }
+  .scan-overlay {
+    position: absolute; inset: 0;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    pointer-events: none;
+  }
+  .scan-frame {
+    width: 58%; aspect-ratio: 1;
+    border: 2px solid var(--accent);
+    border-radius: 8px; position: relative;
+    box-shadow: 0 0 0 2000px rgba(0,0,0,0.35);
+  }
+  .scan-frame.green { border-color: var(--accent2); }
+  .scan-frame::before {
+    content: ''; position: absolute;
+    top: -1px; left: -1px; right: -1px; height: 3px;
+    background: var(--accent);
+    animation: scan 2s ease-in-out infinite;
+    box-shadow: 0 0 8px var(--accent);
+  }
+  .scan-frame.green::before { background: var(--accent2); box-shadow: 0 0 8px var(--accent2); }
+  @keyframes scan { 0%,100%{top:0} 50%{top:calc(100% - 3px)} }
+  .scan-hint { margin-top: 14px; font-size: 11px; color: rgba(255,255,255,0.8); background: rgba(0,0,0,0.55); padding: 4px 12px; border-radius: 20px; }
+
+  .cam-btns { display: flex; gap: 8px; margin: 10px 16px 0; }
+  .cam-btn {
+    flex: 1; padding: 12px 8px;
+    border-radius: var(--radius); font-size: 13px;
+    cursor: pointer; border: 1px solid var(--border);
+    background: var(--surface2); color: var(--text);
+    transition: all 0.15s; font-family: 'Noto Sans JP', sans-serif;
+  }
+  .cam-btn.primary { background: var(--accent); color: #000; font-weight: 700; border-color: var(--accent); }
+  .cam-btn.primary2 { background: var(--accent2); color: #000; font-weight: 700; border-color: var(--accent2); }
+  .cam-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .cam-btn:active:not(:disabled) { transform: scale(0.97); }
+
+  .analyzing-box {
+    margin: 12px 16px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px; text-align: center; display: none;
+  }
+  .spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 10px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .analyzing-box p { font-size: 12px; color: var(--text-muted); }
+
+  .result-card { margin: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: none; }
+  .result-captured { width: 100%; max-height: 180px; object-fit: contain; background: #111; display: block; }
+  .result-body { padding: 14px; }
+  .matched-tool { display: flex; align-items: center; gap: 12px; background: var(--surface2); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+  .matched-photo { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border); }
+  .matched-photo-ph { width: 56px; height: 56px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 24px; flex-shrink: 0; }
+  .matched-info { flex: 1; }
+  .matched-name { font-size: 16px; font-weight: 700; }
+  .matched-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+  .location-row { display: flex; align-items: center; gap: 10px; padding: 12px; background: rgba(232,255,60,0.06); border: 1px solid rgba(232,255,60,0.2); border-radius: 8px; margin-bottom: 12px; }
+  .location-pin { font-size: 20px; }
+  .location-label { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.1em; }
+  .location-value { font-size: 16px; font-weight: 700; color: var(--accent); margin-top: 1px; }
+  .location-memo { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+  .not-found-box { text-align: center; padding: 16px; color: var(--text-muted); font-size: 13px; }
+  .result-actions { display: flex; gap: 8px; }
+  .btn-sm { flex: 1; padding: 10px; border-radius: 8px; font-size: 12px; cursor: pointer; border: 1px solid var(--border); background: var(--surface2); color: var(--text); transition: all 0.15s; font-family: 'Noto Sans JP', sans-serif; }
+  .btn-sm:active { transform: scale(0.97); }
+
+  .search-bar { margin: 14px 16px; position: relative; }
+  .search-bar input { width: 100%; padding: 11px 14px 11px 38px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font-size: 14px; font-family: 'Noto Sans JP', sans-serif; outline: none; transition: border-color 0.2s; }
+  .search-bar input:focus { border-color: var(--accent); }
+  .search-bar svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); opacity: 0.35; }
+
+  .tools-list { padding: 0 16px 80px; }
+  .tool-item { display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 8px; cursor: pointer; transition: border-color 0.2s; }
+  .tool-item:hover { border-color: var(--accent2); }
+  .tool-thumb { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border); flex-shrink: 0; }
+  .tool-thumb-ph { width: 52px; height: 52px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; }
+  .tool-info { flex: 1; min-width: 0; }
+  .tool-name { font-size: 14px; font-weight: 600; }
+  .tool-loc { font-size: 12px; color: var(--accent2); margin-top: 3px; }
+  .tool-memo { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+  .tool-delete { padding: 6px 9px; background: none; border: 1px solid var(--border); border-radius: 6px; color: var(--text-muted); cursor: pointer; font-size: 13px; transition: all 0.15s; }
+  .tool-delete:hover { border-color: var(--danger); color: var(--danger); }
+  .empty-state { text-align: center; padding: 50px 20px; color: var(--text-muted); }
+  .empty-state .big { font-size: 44px; margin-bottom: 14px; }
+  .empty-state p { font-size: 13px; line-height: 1.8; }
+
+  .form-wrap { padding: 16px; padding-bottom: 60px; }
+  .form-group { margin-bottom: 14px; }
+  .form-label { display: block; font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 7px; }
+  .form-input { width: 100%; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font-size: 15px; font-family: 'Noto Sans JP', sans-serif; outline: none; transition: border-color 0.2s; }
+  .form-input:focus { border-color: var(--accent2); }
+  .reg-cam-box { position: relative; border-radius: var(--radius); overflow: hidden; background: #000; border: 1px solid var(--border); aspect-ratio: 4/3; margin-bottom: 8px; }
+  .reg-cam-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .reg-cam-box .preview-img { width: 100%; height: 100%; object-fit: contain; background: #111; display: none; position: absolute; top:0; left:0; }
+  .reg-placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--text-muted); }
+  .reg-placeholder svg { opacity: 0.25; }
+  .reg-placeholder p { font-size: 11px; }
+  .reg-scan-overlay { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+  .save-btn { display: block; width: 100%; padding: 15px; background: var(--accent2); color: #000; border: none; border-radius: var(--radius); font-family: 'Space Mono', monospace; font-size: 13px; font-weight: 700; letter-spacing: 0.05em; cursor: pointer; transition: all 0.15s; text-transform: uppercase; margin-top: 6px; }
+  .save-btn:active { transform: scale(0.98); }
+
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 200; align-items: flex-end; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; padding: 20px 16px 36px; width: 100%; max-width: 480px; margin: 0 auto; animation: slideUp 0.25s ease; max-height: 85vh; overflow-y: auto; }
+  @keyframes slideUp { from { transform: translateY(100%); } }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .modal-header h3 { font-size: 15px; }
+  .modal-close { background: none; border: none; color: var(--text-muted); font-size: 20px; cursor: pointer; }
+  .modal-photo { width: 100%; max-height: 160px; object-fit: contain; background: #111; border-radius: 8px; margin-bottom: 14px; display: block; }
+
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(80px); background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 11px 18px; border-radius: 24px; font-size: 13px; z-index: 999; transition: transform 0.3s ease; white-space: nowrap; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+  #toast.success { border-color: var(--accent2); color: var(--accent2); }
+  #toast.error { border-color: var(--danger); color: var(--danger); }
+
+  /* ===== AR MODE ===== */
+  .ar-box {
+    position: relative; margin: 12px 16px 0;
+    border-radius: var(--radius); overflow: hidden;
+    background: #000; border: 1px solid var(--border);
+    aspect-ratio: 3/4;
+  }
+  .ar-box video {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+  }
+  .ar-overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    pointer-events: none;
+  }
+  .ar-frame {
+    width: 65%; aspect-ratio: 1; position: relative;
+  }
+  .ar-corner {
+    position: absolute; width: 20px; height: 20px;
+    border-color: var(--accent); border-style: solid;
+  }
+  .ar-corner.tl { top:0; left:0; border-width: 3px 0 0 3px; border-radius: 4px 0 0 0; }
+  .ar-corner.tr { top:0; right:0; border-width: 3px 3px 0 0; border-radius: 0 4px 0 0; }
+  .ar-corner.bl { bottom:0; left:0; border-width: 0 0 3px 3px; border-radius: 0 0 0 4px; }
+  .ar-corner.br { bottom:0; right:0; border-width: 0 3px 3px 0; border-radius: 0 0 4px 0; }
+  .ar-frame.scanning .ar-corner { border-color: var(--accent2); animation: pulseCorner 0.6s ease infinite alternate; }
+  @keyframes pulseCorner { to { opacity: 0.4; } }
+  .ar-frame.found .ar-corner { border-color: var(--accent2); }
+
+  .ar-result-bubble {
+    position: absolute; bottom: 12%; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.82); border: 1px solid var(--accent);
+    border-radius: 14px; padding: 12px 18px; min-width: 200px; text-align: center;
+    backdrop-filter: blur(8px); animation: bubbleIn 0.3s ease;
+    pointer-events: all;
+  }
+  @keyframes bubbleIn { from { opacity:0; transform: translateX(-50%) translateY(10px); } }
+  .ar-bubble-name { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+  .ar-bubble-loc { font-size: 13px; color: var(--accent); font-weight: 500; }
+  .ar-bubble-loc::before { content: "📍 "; }
+
+  .ar-scanning-badge {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.65); border: 1px solid var(--accent2);
+    color: var(--accent2); font-size: 12px; padding: 4px 12px; border-radius: 20px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .ar-scan-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--accent2);
+    animation: blink 0.7s ease infinite alternate;
+  }
+  @keyframes blink { to { opacity: 0.2; } }
+
+  .ar-countdown {
+    position: absolute; top: 14px; right: 14px;
+    background: rgba(0,0,0,0.55); border: 1px solid var(--border);
+    color: var(--text-muted); font-family: 'Space Mono', monospace;
+    font-size: 11px; padding: 3px 8px; border-radius: 10px;
+  }
+  .ar-mode-hint {
+    text-align: center; padding: 8px; font-size: 12px;
+    color: var(--accent2); letter-spacing: 0.02em;
+  }
+  canvas { display: none; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <div class="header-title">🔧 Tool Finder</div>
+    <div class="header-sub">写真で道具を見つける</div>
+  </div>
+  <div class="item-count">登録 <span id="count">0</span> 件</div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('search')">📷 写真で検索</button>
+  <button class="tab" onclick="switchTab('list')">📦 一覧</button>
+  <button class="tab" onclick="switchTab('register')">＋ 登録</button>
+</div>
+
+<!-- SEARCH -->
+<div class="screen active" id="screen-search">
+  <!-- AR viewfinder -->
+  <div class="ar-box" id="arBox">
+    <video id="searchVideo" autoplay muted playsinline></video>
+    <!-- AR overlay result -->
+    <div class="ar-overlay" id="arOverlay">
+      <div class="ar-frame" id="arFrame">
+        <div class="ar-corner tl"></div>
+        <div class="ar-corner tr"></div>
+        <div class="ar-corner bl"></div>
+        <div class="ar-corner br"></div>
+      </div>
+      <div class="ar-result-bubble" id="arBubble" style="display:none">
+        <div class="ar-bubble-name" id="arBubbleName"></div>
+        <div class="ar-bubble-loc" id="arBubbleLoc"></div>
+      </div>
+      <div class="ar-scanning-badge" id="arScanBadge" style="display:none">
+        <span class="ar-scan-dot"></span> 照合中...
+      </div>
+      <div class="ar-countdown" id="arCountdown" style="display:none"></div>
+    </div>
+    <div class="cam-placeholder" id="searchPlaceholder">
+      <svg width="44" height="44" fill="none" stroke="white" stroke-width="1.5" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      <p>カメラを起動して<br>道具をかざしてください</p>
+    </div>
+  </div>
+
+  <div class="cam-btns">
+    <button class="cam-btn" id="searchStartBtn" onclick="searchStartCam()">📷 カメラ起動</button>
+    <button class="cam-btn primary" id="arToggleBtn" onclick="toggleAR()" disabled style="display:none">⏸ AR停止</button>
+    <button class="cam-btn primary" id="searchCaptureBtn" onclick="searchCapture()" disabled>撮影して照合</button>
+  </div>
+  <div class="ar-mode-hint" id="arModeHint" style="display:none">
+    <span>🔁 3秒ごとに自動スキャン中</span>
+  </div>
+
+  <div class="result-card" id="resultCard" style="display:none">
+    <img class="result-captured" id="resultCaptured">
+    <div class="result-body" id="resultBody"></div>
+  </div>
+</div>
+
+<!-- LIST -->
+<div class="screen" id="screen-list">
+  <div class="search-bar">
+    <svg width="16" height="16" fill="none" stroke="white" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <input type="text" id="searchInput" placeholder="道具名・場所で検索..." oninput="renderList()">
+  </div>
+  <div class="tools-list" id="toolsList"></div>
+</div>
+
+<!-- REGISTER -->
+<div class="screen" id="screen-register">
+  <div class="form-wrap">
+    <div class="form-group">
+      <label class="form-label">道具の写真 *</label>
+      <div class="reg-cam-box" id="regCamBox">
+        <video id="regVideo" autoplay muted playsinline></video>
+        <img class="preview-img" id="regPreview">
+        <div class="reg-placeholder" id="regPlaceholder">
+          <svg width="36" height="36" fill="none" stroke="white" stroke-width="1.5" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          <p>写真を撮影して登録</p>
+        </div>
+        <div class="reg-scan-overlay" id="regScanOverlay">
+          <div class="scan-frame green"></div>
+        </div>
+      </div>
+      <div class="cam-btns" style="margin-left:0;margin-right:0;">
+        <button class="cam-btn" id="regStartBtn" onclick="regStartCam()">📷 カメラ起動</button>
+        <button class="cam-btn primary2" id="regCaptureBtn" onclick="regCapture()" disabled>撮影</button>
+        <button class="cam-btn" id="regRetakeBtn" onclick="regRetake()" style="display:none">🔄 撮り直し</button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">道具名 *</label>
+      <input type="text" class="form-input" id="toolName" placeholder="例：プラスドライバー、金槌...">
+    </div>
+    <div class="form-group">
+      <label class="form-label">収納場所 *</label>
+      <input type="text" class="form-input" id="toolLocation" placeholder="例：玄関の引き出し、作業台の棚...">
+    </div>
+    <div class="form-group">
+      <label class="form-label">メモ（任意）</label>
+      <input type="text" class="form-input" id="toolMemo" placeholder="例：赤いケース入り、Mサイズ">
+    </div>
+    <button class="save-btn" onclick="saveTool()">✓ 登録する</button>
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>道具を編集</h3>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <img id="modalPhoto" class="modal-photo" style="display:none">
+    <div class="form-group">
+      <label class="form-label">道具名</label>
+      <input type="text" class="form-input" id="modalName">
+    </div>
+    <div class="form-group">
+      <label class="form-label">収納場所 *</label>
+      <input type="text" class="form-input" id="modalLocation">
+    </div>
+    <div class="form-group">
+      <label class="form-label">メモ</label>
+      <input type="text" class="form-input" id="modalMemo">
+    </div>
+    <button class="save-btn" onclick="saveFromModal()">✓ 保存する</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+<canvas id="captureCanvas"></canvas>
+
+<script>
+let tools = [];
+try { tools = JSON.parse(localStorage.getItem('toolStorage2') || '[]'); } catch(e) {}
+let editingId = null;
+let searchStream = null, regStream = null, regPhoto = null;
+
+function persist() {
+  localStorage.setItem('toolStorage2', JSON.stringify(tools));
+  document.getElementById('count').textContent = tools.length;
+}
+persist();
+
+function switchTab(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('screen-' + name).classList.add('active');
+  document.querySelectorAll('.tab')[{search:0,list:1,register:2}[name]].classList.add('active');
+  if (name === 'list') renderList();
+}
+
+// ---- AR MODE ----
+let arMode = false;
+let arTimer = null;
+let arCountdownTimer = null;
+let arScanning = false;
+let arCountdownSec = 3;
+
+function toggleAR() {
+  if (arMode) stopAR();
+  else startAR();
+}
+
+function startAR() {
+  arMode = true;
+  document.getElementById('arToggleBtn').textContent = '⏸ AR停止';
+  document.getElementById('arToggleBtn').classList.add('primary');
+  document.getElementById('searchCaptureBtn').style.display = 'none';
+  document.getElementById('arModeHint').style.display = 'block';
+  document.getElementById('resultCard').style.display = 'none';
+  arCountdownSec = 3;
+  scheduleNextScan();
+}
+
+function stopAR() {
+  arMode = false;
+  clearTimeout(arTimer);
+  clearInterval(arCountdownTimer);
+  document.getElementById('arToggleBtn').textContent = '▶ AR開始';
+  document.getElementById('arToggleBtn').classList.remove('primary');
+  document.getElementById('searchCaptureBtn').style.display = 'block';
+  document.getElementById('arModeHint').style.display = 'none';
+  document.getElementById('arScanBadge').style.display = 'none';
+  document.getElementById('arCountdown').style.display = 'none';
+  document.getElementById('arFrame').classList.remove('scanning', 'found');
+}
+
+function scheduleNextScan() {
+  if (!arMode) return;
+  arCountdownSec = 3;
+  const countdown = document.getElementById('arCountdown');
+  countdown.style.display = 'block';
+  countdown.textContent = '次のスキャン: 3s';
+  clearInterval(arCountdownTimer);
+  arCountdownTimer = setInterval(() => {
+    arCountdownSec--;
+    countdown.textContent = `次のスキャン: ${arCountdownSec}s`;
+    if (arCountdownSec <= 0) {
+      clearInterval(arCountdownTimer);
+      countdown.style.display = 'none';
+      if (arMode) doARScan();
+    }
+  }, 1000);
+}
+
+async function doARScan() {
+  if (!arMode || arScanning) return;
+  const video = document.getElementById('searchVideo');
+  if (!video.srcObject) return;
+  arScanning = true;
+
+  document.getElementById('arScanBadge').style.display = 'flex';
+  document.getElementById('arFrame').classList.add('scanning');
+  document.getElementById('arBubble').style.display = 'none';
+
+  const canvas = document.getElementById('captureCanvas');
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  const base64 = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+
+  try {
+    const result = await runMatching(base64);
+    document.getElementById('arFrame').classList.remove('scanning');
+    if (result && result.index !== null && result.index !== undefined && tools[result.index]) {
+      const matched = tools[result.index];
+      document.getElementById('arFrame').classList.add('found');
+      const bubble = document.getElementById('arBubble');
+      document.getElementById('arBubbleName').textContent = matched.name;
+      document.getElementById('arBubbleLoc').textContent = matched.location;
+      bubble.style.display = 'block';
+    } else {
+      document.getElementById('arFrame').classList.remove('found');
+      document.getElementById('arBubble').style.display = 'none';
+    }
+  } catch(e) {}
+
+  document.getElementById('arScanBadge').style.display = 'none';
+  arScanning = false;
+  scheduleNextScan();
+}
+
+// ---- SEARCH CAMERA ----
+async function searchStartCam() {
+  try {
+    searchStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode:'environment', width:{ideal:1280}, height:{ideal:960} } });
+    document.getElementById('searchVideo').srcObject = searchStream;
+    document.getElementById('searchPlaceholder').style.display = 'none';
+    document.getElementById('searchStartBtn').style.display = 'none';
+    document.getElementById('arToggleBtn').style.display = 'block';
+    document.getElementById('arToggleBtn').disabled = false;
+    document.getElementById('searchCaptureBtn').disabled = false;
+    document.getElementById('resultCard').style.display = 'none';
+    // Auto-start AR mode
+    startAR();
+  } catch(e) { showToast('カメラのアクセスを許可してください', 'error'); }
+}
+
+
+// Shared matching logic - returns {index, confidence, reason}
+async function runMatching(base64) {
+  const content = [];
+  const toolList = tools.map((t,i) => `[${i}] ${t.name}${t.photo ? '（写真あり）' : '（写真なし）'}`).join('\n');
+  content.push({ type:'text', text:'あなたは道具の画像照合アシスタントです。\n\n【撮影した道具】（次の画像）と登録済み道具を比較してください。' });
+  content.push({ type:'image', source:{ type:'base64', media_type:'image/jpeg', data:base64 } });
+  const withPhoto = tools.filter(t => t.photo);
+  if (withPhoto.length > 0) {
+    content.push({ type:'text', text:'\n\n【登録済み道具の写真一覧】\n角度・明るさが違っても同じ道具なら一致とします。形・色・サイズ・種類で判断してください。' });
+    for (let i = 0; i < tools.length; i++) {
+      const t = tools[i];
+      if (t.photo) {
+        const d = t.photo.split(',')[1];
+        const mt = t.photo.startsWith('data:image/png') ? 'image/png' : 'image/jpeg';
+        content.push({ type:'text', text:`\n[${i}] ${t.name}:` });
+        content.push({ type:'image', source:{ type:'base64', media_type:mt, data:d } });
+      }
+    }
+  }
+  content.push({ type:'text', text:`\n\n登録済み道具リスト:\n${toolList}\n\n【判断ルール】\n- 同じ種類の道具なら積極的に一致と判断してください\n- 確信がなくても最も近い候補を必ず1つ選んでください\n- 写真がない道具は道具名から推測して判断してください\n- 全く別の種類（例：ハンマーとドライバー）の場合のみ null にしてください\n\n必ずJSONのみで回答してください（余計なテキスト不要）:\n{"index": <最も近い道具の番号またはnull>, "confidence": "<high|medium|low>", "reason": "<理由10字以内>"}` });
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json' },
+    body: JSON.stringify({ model:'claude-sonnet-4-20250514', max_tokens:200, messages:[{ role:'user', content }] })
+  });
+  const data = await res.json();
+  const raw = (data.content?.[0]?.text || '').replace(/```json|```/g,'').trim();
+  return JSON.parse(raw);
+}
+
+async function searchCapture() {
+  stopAR();
+  const video = document.getElementById('searchVideo');
+  const canvas = document.getElementById('captureCanvas');
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  const base64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+
+  document.getElementById('searchCaptureBtn').disabled = true;
+  document.getElementById('arToggleBtn').style.display = 'none';
+
+  if (tools.length === 0) {
+    document.getElementById('resultCard').style.display = 'block';
+    document.getElementById('resultCaptured').src = 'data:image/jpeg;base64,' + base64;
+    document.getElementById('resultBody').innerHTML = `<div class="not-found-box"><p style="font-size:28px;margin-bottom:10px">🧰</p><p>まだ道具が登録されていません</p><p style="font-size:11px;margin-top:6px;color:var(--text-muted)">「登録」タブから道具を追加してください</p></div><div class="result-actions" style="padding:0 0 4px"><button class="btn-sm" onclick="switchTab('register')">＋ 登録する</button></div>`;
+    document.getElementById('searchCaptureBtn').disabled = false;
+    return;
+  }
+
+  document.getElementById('arScanBadge').style.display = 'flex';
+  document.getElementById('arFrame').classList.add('scanning');
+  document.getElementById('arBubble').style.display = 'none';
+  document.getElementById('resultCard').style.display = 'none';
+
+  try {
+    const json = await runMatching(base64);
+    document.getElementById('arScanBadge').style.display = 'none';
+    document.getElementById('arFrame').classList.remove('scanning');
+    renderResult(base64, json.index, json.confidence, json.reason);
+  } catch(e) {
+    document.getElementById('arScanBadge').style.display = 'none';
+    document.getElementById('arFrame').classList.remove('scanning');
+    showToast('照合に失敗しました。再度お試しください', 'error');
+  }
+  document.getElementById('searchCaptureBtn').disabled = false;
+  document.getElementById('arToggleBtn').style.display = 'block';
+}
+
+
+function renderResult(capturedB64, idx, confidence, reason) {
+  const card = document.getElementById('resultCard');
+  card.style.display = 'block';
+  document.getElementById('resultCaptured').src = 'data:image/jpeg;base64,' + capturedB64;
+  const body = document.getElementById('resultBody');
+  const matched = (idx !== null && idx !== undefined && tools[idx]) ? tools[idx] : null;
+
+  if (matched) {
+    const confMap = { high:'✅ 一致度：高', medium:'🔶 一致度：中', low:'⚠️ 一致度：低' };
+    const photoHTML = matched.photo
+      ? `<img class="matched-photo" src="${matched.photo}">`
+      : `<div class="matched-photo-ph">🔧</div>`;
+    body.innerHTML = `
+      <div class="matched-tool">
+        ${photoHTML}
+        <div class="matched-info">
+          <div class="matched-name">${matched.name}</div>
+          <div class="matched-sub">${confMap[confidence]||''}　${reason||''}</div>
+        </div>
+      </div>
+      <div class="location-row">
+        <div class="location-pin">📍</div>
+        <div>
+          <div class="location-label">収納場所</div>
+          <div class="location-value">${matched.location}</div>
+          ${matched.memo ? `<div class="location-memo">📝 ${matched.memo}</div>` : ''}
+        </div>
+      </div>
+      <div class="result-actions">
+        <button class="btn-sm" onclick="openEditModal('${matched.id}')">編集</button>
+        <button class="btn-sm" onclick="searchRetake()">再撮影</button>
+      </div>`;
+  } else {
+    body.innerHTML = `
+      <div class="not-found-box">
+        <p style="font-size:28px;margin-bottom:10px">🔍</p>
+        <p>登録済みの道具と一致しませんでした</p>
+        <p style="font-size:11px;margin-top:6px;color:var(--text-muted)">「登録」タブから道具を追加してください</p>
+      </div>
+      <div class="result-actions" style="padding:0 0 4px">
+        <button class="btn-sm" onclick="switchTab('register')">＋ 登録する</button>
+        <button class="btn-sm" onclick="searchRetake()">再撮影</button>
+      </div>`;
+  }
+}
+
+function searchRetake() {
+  stopAR();
+  document.getElementById('resultCard').style.display = 'none';
+  document.getElementById('arBubble').style.display = 'none';
+  document.getElementById('arFrame').classList.remove('found', 'scanning');
+  document.getElementById('arScanBadge').style.display = 'none';
+  document.getElementById('arCountdown').style.display = 'none';
+  document.getElementById('searchCaptureBtn').disabled = false;
+  document.getElementById('arToggleBtn').style.display = 'block';
+  startAR();
+}
+
+// ---- REGISTER CAMERA ----
+async function regStartCam() {
+  try {
+    regStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode:'environment', width:{ideal:1280}, height:{ideal:960} } });
+    document.getElementById('regVideo').srcObject = regStream;
+    document.getElementById('regPlaceholder').style.display = 'none';
+    document.getElementById('regScanOverlay').style.display = 'flex';
+    document.getElementById('regStartBtn').style.display = 'none';
+    document.getElementById('regCaptureBtn').disabled = false;
+  } catch(e) { showToast('カメラのアクセスを許可してください', 'error'); }
+}
+
+function regCapture() {
+  const video = document.getElementById('regVideo');
+  const canvas = document.getElementById('captureCanvas');
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  // Resize for storage
+  const sc = document.createElement('canvas');
+  const scale = Math.min(1, 600 / Math.max(canvas.width, canvas.height));
+  sc.width = canvas.width * scale; sc.height = canvas.height * scale;
+  sc.getContext('2d').drawImage(canvas, 0, 0, sc.width, sc.height);
+  regPhoto = sc.toDataURL('image/jpeg', 0.82);
+
+  document.getElementById('regPreview').src = regPhoto;
+  document.getElementById('regPreview').style.display = 'block';
+  document.getElementById('regVideo').style.display = 'none';
+  document.getElementById('regScanOverlay').style.display = 'none';
+  if (regStream) { regStream.getTracks().forEach(t => t.stop()); regStream = null; }
+  document.getElementById('regCaptureBtn').style.display = 'none';
+  document.getElementById('regRetakeBtn').style.display = 'block';
+  showToast('撮影しました', 'success');
+}
+
+function regRetake() {
+  document.getElementById('regPreview').style.display = 'none';
+  document.getElementById('regPreview').src = '';
+  document.getElementById('regVideo').style.display = 'block';
+  document.getElementById('regRetakeBtn').style.display = 'none';
+  document.getElementById('regCaptureBtn').style.display = 'block';
+  document.getElementById('regCaptureBtn').disabled = true;
+  document.getElementById('regStartBtn').style.display = 'block';
+  document.getElementById('regPlaceholder').style.display = 'flex';
+  regPhoto = null;
+}
+
+function saveTool() {
+  const name = document.getElementById('toolName').value.trim();
+  const location = document.getElementById('toolLocation').value.trim();
+  const memo = document.getElementById('toolMemo').value.trim();
+  if (!name || !location) { showToast('道具名と場所を入力してください', 'error'); return; }
+  tools.push({ id: Date.now().toString(), name, location, memo, photo: regPhoto });
+  persist();
+  document.getElementById('toolName').value = '';
+  document.getElementById('toolLocation').value = '';
+  document.getElementById('toolMemo').value = '';
+  regRetake();
+  showToast('✅ 登録しました！', 'success');
+}
+
+// ---- LIST ----
+function renderList() {
+  const q = (document.getElementById('searchInput')?.value || '').toLowerCase();
+  const filtered = tools.filter(t => t.name.toLowerCase().includes(q) || t.location.toLowerCase().includes(q));
+  const list = document.getElementById('toolsList');
+  if (!filtered.length) {
+    list.innerHTML = `<div class="empty-state"><div class="big">${tools.length===0?'🧰':'🔍'}</div><p>${tools.length===0?'道具がまだ登録されていません<br>「登録」タブから追加しましょう':'該当する道具が見つかりません'}</p></div>`;
+    return;
+  }
+  list.innerHTML = filtered.map(t => `
+    <div class="tool-item" onclick="openEditModal('${t.id}')">
+      ${t.photo ? `<img class="tool-thumb" src="${t.photo}">` : `<div class="tool-thumb-ph">🔧</div>`}
+      <div class="tool-info">
+        <div class="tool-name">${t.name}</div>
+        <div class="tool-loc">📍 ${t.location}</div>
+        ${t.memo ? `<div class="tool-memo">📝 ${t.memo}</div>` : ''}
+      </div>
+      <button class="tool-delete" onclick="event.stopPropagation();deleteTool('${t.id}')">🗑️</button>
+    </div>`).join('');
+}
+
+function deleteTool(id) {
+  if (!confirm('この道具を削除しますか？')) return;
+  tools = tools.filter(t => t.id !== id);
+  persist(); renderList();
+  showToast('削除しました');
+}
+
+// ---- MODAL ----
+function openEditModal(id) {
+  editingId = id;
+  const t = tools.find(t => t.id === id); if (!t) return;
+  const p = document.getElementById('modalPhoto');
+  if (t.photo) { p.src = t.photo; p.style.display = 'block'; } else { p.style.display = 'none'; }
+  document.getElementById('modalName').value = t.name;
+  document.getElementById('modalLocation').value = t.location;
+  document.getElementById('modalMemo').value = t.memo || '';
+  document.getElementById('editModal').classList.add('open');
+}
+function closeModal() { document.getElementById('editModal').classList.remove('open'); }
+function saveFromModal() {
+  const name = document.getElementById('modalName').value.trim();
+  const location = document.getElementById('modalLocation').value.trim();
+  const memo = document.getElementById('modalMemo').value.trim();
+  if (!name || !location) { showToast('道具名と場所を入力してください', 'error'); return; }
+  const i = tools.findIndex(t => t.id === editingId);
+  if (i >= 0) tools[i] = { ...tools[i], name, location, memo };
+  persist(); closeModal(); renderList();
+  showToast('✅ 保存しました', 'success');
+}
+
+// ---- TOAST ----
+function showToast(msg, type='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = type ? `show ${type}` : 'show';
+  setTimeout(() => t.className = '', 2500);
+}
+
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, {passive:false});
+</script>
+</body>
+</html>
